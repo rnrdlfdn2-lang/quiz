@@ -114,7 +114,8 @@ try {
   console.error("Firebase init failed", e);
 }
 
-const DEFAULT_META = { status: 'lobby', round: 0, locked: false, answer: null };
+const DEFAULT_META = { status: 'lobby', round: 0, locked: false, answer: null, points: 1 };
+const LAST_NAME_KEY = 'quiz_last_name';
 const metaRef = () => db.ref('gameMeta');
 const participantsRef = () => db.ref('participants');
 const participantRef = (name) => db.ref('participants/' + encodeKey(name));
@@ -179,15 +180,17 @@ function viewRoleSelect() {
 
 // ---------- PARTICIPANT JOIN ----------
 function viewJoin() {
+  let lastName = '';
+  try { lastName = localStorage.getItem(LAST_NAME_KEY) || ''; } catch (e) {}
   return `
   <div class="wrap">
     <button class="link-back" data-act="back-role">← 처음으로</button>
     <p class="eyebrow">참가자 입장</p>
     <h1 class="title">이름을 알려주세요</h1>
-    <p class="sub">사회자 화면에 이 이름으로 표시돼요.</p>
+    <p class="sub">${lastName ? '이전에 쓰던 이름과 똑같이 입력하면 점수가 이어져요.' : '사회자 화면에 이 이름으로 표시돼요.'}</p>
     <div class="card">
-      <input class="text-input" id="nameInput" placeholder="예: 김민수" maxlength="12" autofocus />
-      <button class="btn btn-primary" data-act="do-join">게임 참여하기</button>
+      <input class="text-input" id="nameInput" placeholder="예: 김민수" maxlength="12" value="${escapeHtml(lastName)}" autofocus />
+      <button class="btn btn-primary" data-act="do-join">${lastName ? '이어서 참여하기' : '게임 참여하기'}</button>
     </div>
   </div>`;
 }
@@ -219,8 +222,8 @@ function viewParticipant() {
     if (meta.answer !== null && meta.answer !== undefined) {
       const correct = myChoice === meta.answer;
       body = `
-        <div class="round-badge">ROUND ${meta.round}</div>
-        <div class="result-flag ${correct ? 'correct' : 'wrong'}">${correct ? '정답! ✅' : (myChoice ? '오답 ❌' : '미선택 —')}</div>
+        <div class="round-badge">ROUND ${meta.round} · ${meta.points || 1}점 문제</div>
+        <div class="result-flag ${correct ? 'correct' : 'wrong'}">${correct ? `정답! ✅ +${meta.points || 1}` : (myChoice ? '오답 ❌' : '미선택 —')}</div>
         <p class="sub center">정답은 <b>${meta.answer}</b> 였어요${myChoice ? ` · 내 선택: ${myChoice}` : ''}</p>
         <div class="card center">
           <div class="score-line">내 총점</div>
@@ -230,7 +233,7 @@ function viewParticipant() {
       `;
     } else if (meta.locked) {
       body = `
-        <div class="round-badge">ROUND ${meta.round}</div>
+        <div class="round-badge">ROUND ${meta.round} · ${meta.points || 1}점 문제</div>
         <div class="status-box" style="padding:30px 20px;">
           <div class="big-emoji">🔒</div>
           <h2>마감되었습니다</h2>
@@ -239,7 +242,7 @@ function viewParticipant() {
       `;
     } else {
       body = `
-        <div class="round-badge">ROUND ${meta.round}</div>
+        <div class="round-badge">ROUND ${meta.round} · ${meta.points || 1}점 문제</div>
         <div class="duel">
           <div class="duel-side a ${myChoice === 'A' ? 'selected' : ''}" data-act="choose" data-val="A">
             <div class="duel-letter">A</div>
@@ -324,12 +327,22 @@ function viewHost() {
       <button class="btn btn-ghost" data-act="unlock">🔓 잠금 해제</button>
     `;
   } else {
-    actionArea = `<button class="btn btn-danger" data-act="lock">🔒 마감하기</button>`;
+    const pts = meta.points || 1;
+    actionArea = `
+      <div class="card" style="display:flex; align-items:center; justify-content:space-between; padding:14px 18px;">
+        <span class="sub" style="margin:0;">이번 라운드 배점</span>
+        <div style="display:flex; align-items:center; gap:14px;">
+          <button class="btn btn-ghost" style="width:40px; padding:8px 0;" data-act="points-down">－</button>
+          <span style="font-family:var(--font-mono); font-size:20px; color:var(--gold); min-width:24px; text-align:center;">${pts}</span>
+          <button class="btn btn-ghost" style="width:40px; padding:8px 0;" data-act="points-up">＋</button>
+        </div>
+      </div>
+      <button class="btn btn-danger" data-act="lock">🔒 마감하기</button>`;
   }
 
   return `<div class="wrap">
     <p class="eyebrow">사회자</p>
-    <div class="round-badge">ROUND ${meta.round}${revealed ? ` · 정답 ${meta.answer}` : (meta.locked ? ' · 마감됨' : ' · 진행중')}</div>
+    <div class="round-badge">ROUND ${meta.round}${revealed ? ` · 정답 ${meta.answer} · ${meta.points || 1}점` : (meta.locked ? ` · 마감됨 · ${meta.points || 1}점` : ' · 진행중')}</div>
     <div class="tally">
       <div class="tally-a" style="width:${pctA}%">A ${countA}</div>
       <div class="tally-b" style="width:${pctB}%">B ${countB}</div>
@@ -389,6 +402,8 @@ async function onAction(e) {
     if (act === 'start-game') await hostStartGame();
     else if (act === 'lock') await hostLock();
     else if (act === 'unlock') await hostUnlock();
+    else if (act === 'points-up') await hostAdjustPoints(1);
+    else if (act === 'points-down') await hostAdjustPoints(-1);
     else if (act === 'reveal') await hostReveal(val);
     else if (act === 'next-round') await hostNextRound();
     else if (act === 'end-game') await hostEndGame();
@@ -403,6 +418,7 @@ async function doJoin() {
   const name = (input.value || '').trim();
   if (!name) { input.focus(); return; }
   ui.name = name;
+  try { localStorage.setItem(LAST_NAME_KEY, name); } catch (e) {}
   const snap = await participantRef(name).once('value');
   if (!snap.exists()) {
     await participantRef(name).set({ score: 0, choice: null, history: [] });
@@ -426,24 +442,32 @@ async function hostStartGame() {
   Object.keys(raw).forEach(k => {
     updates['participants/' + k] = { score: 0, choice: null, history: [] };
   });
-  updates['gameMeta'] = { status: 'playing', round: 1, locked: false, answer: null };
+  updates['gameMeta'] = { status: 'playing', round: 1, locked: false, answer: null, points: 1 };
   await db.ref().update(updates);
 }
 
 async function hostLock() { await metaRef().update({ locked: true }); }
 async function hostUnlock() { await metaRef().update({ locked: false }); }
 
+async function hostAdjustPoints(delta) {
+  const meta = lastMeta;
+  const current = meta.points || 1;
+  const next = Math.max(1, Math.min(99, current + delta));
+  await metaRef().update({ points: next });
+}
+
 async function hostReveal(ans) {
   const meta = lastMeta;
+  const pts = meta.points || 1;
   const snap = await participantsRef().once('value');
   const raw = snap.val() || {};
   const updates = {};
   Object.keys(raw).forEach(k => {
     const p = raw[k];
     const correct = p.choice === ans;
-    const newScore = (p.score || 0) + (correct ? 1 : 0);
+    const newScore = (p.score || 0) + (correct ? pts : 0);
     const history = p.history || [];
-    history.push({ round: meta.round, choice: p.choice || null, correct });
+    history.push({ round: meta.round, choice: p.choice || null, correct, points: correct ? pts : 0 });
     updates['participants/' + k + '/score'] = newScore;
     updates['participants/' + k + '/history'] = history;
   });
@@ -461,6 +485,7 @@ async function hostNextRound() {
   updates['gameMeta/round'] = (meta.round || 0) + 1;
   updates['gameMeta/locked'] = false;
   updates['gameMeta/answer'] = null;
+  updates['gameMeta/points'] = 1;
   await db.ref().update(updates);
 }
 
