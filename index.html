@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>듀얼 퀴즈</title>
+<style>
+  :root{
+    --bg: #12122b;
+    --bg-soft: #1b1b3d;
+    --card: #21214a;
+    --a-color: #26e0c4;
+    --a-dim: #0f4a45;
+    --b-color: #ff5d72;
+    --b-dim: #4a1f28;
+    --text: #f5f3ee;
+    --text-dim: #9a9ac6;
+    --gold: #ffd166;
+    --font-display: 'Arial Black', 'Helvetica Neue', sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'SFMono-Regular', Consolas, 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-body); -webkit-tap-highlight-color: transparent; }
+  #app { min-height: 100vh; display: flex; flex-direction: column; }
+  .wrap { max-width: 560px; margin: 0 auto; width: 100%; padding: 20px 18px 40px; flex: 1; display:flex; flex-direction:column; }
+  .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; margin: 0 0 6px; }
+  h1.title { font-family: var(--font-display); font-size: 30px; letter-spacing: -0.5px; margin: 0 0 4px; line-height: 1.1; }
+  p.sub { color: var(--text-dim); margin: 0 0 24px; font-size: 14px; }
+  .btn { display: block; width: 100%; border: none; border-radius: 14px; padding: 18px 20px; font-size: 17px; font-weight: 700; font-family: var(--font-body); cursor: pointer; text-align: center; transition: transform .08s ease, opacity .15s ease; }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn-primary { background: var(--gold); color: #1a1a1a; }
+  .btn-outline { background: transparent; color: var(--text); border: 2px solid var(--bg-soft); }
+  .btn-danger { background: var(--b-color); color: #fff; }
+  .btn-ghost { background: var(--bg-soft); color: var(--text-dim); }
+  .btn-row { display:flex; gap: 10px; }
+  .btn-row .btn { flex: 1; }
+  input.text-input { width: 100%; padding: 16px; border-radius: 12px; border: 2px solid var(--bg-soft); background: var(--bg-soft); color: var(--text); font-size: 16px; margin-bottom: 12px; font-family: var(--font-body); }
+  input.text-input:focus { outline: none; border-color: var(--gold); }
+  .card { background: var(--card); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+  .round-badge { display:inline-block; font-family: var(--font-mono); font-size: 13px; letter-spacing: 1px; color: var(--text-dim); background: var(--bg-soft); padding: 6px 12px; border-radius: 100px; margin-bottom: 16px; }
+  .duel { display:flex; flex-direction: column; gap: 14px; flex: 1; position: relative; }
+  .duel-side { flex: 1; min-height: 160px; border-radius: 20px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; border: 3px solid transparent; transition: transform .1s ease, border-color .15s ease; position: relative; }
+  .duel-side:active { transform: scale(0.98); }
+  .duel-side.a { background: linear-gradient(145deg, var(--a-dim), var(--bg-soft)); }
+  .duel-side.b { background: linear-gradient(145deg, var(--b-dim), var(--bg-soft)); }
+  .duel-side.a.selected { border-color: var(--a-color); background: linear-gradient(145deg, var(--a-color), var(--a-dim)); }
+  .duel-side.b.selected { border-color: var(--b-color); background: linear-gradient(145deg, var(--b-color), var(--b-dim)); }
+  .duel-letter { font-family: var(--font-display); font-size: 64px; line-height: 1; }
+  .vs-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); background: var(--text); color: var(--bg); font-family: var(--font-display); font-size: 13px; padding: 8px 12px; border-radius: 100px; z-index: 2; letter-spacing: 1px; }
+  .status-box { text-align:center; padding: 40px 20px; }
+  .status-box .big-emoji { font-size: 48px; margin-bottom: 12px; }
+  .status-box h2 { font-family: var(--font-display); font-size: 22px; margin: 0 0 8px; }
+  .status-box p { color: var(--text-dim); margin: 0; }
+  .result-flag { font-family: var(--font-display); font-size: 40px; text-align:center; margin-bottom: 8px; }
+  .result-flag.correct { color: var(--a-color); }
+  .result-flag.wrong { color: var(--b-color); }
+  .score-line { text-align:center; font-family: var(--font-mono); color: var(--text-dim); font-size: 14px; }
+  .score-num { font-family: var(--font-mono); font-size: 34px; color: var(--gold); font-weight: 700; text-align: center; }
+  .tally { display:flex; height: 46px; border-radius: 10px; overflow:hidden; background: var(--bg-soft); margin-bottom: 10px; }
+  .tally-a, .tally-b { display:flex; align-items:center; justify-content:center; font-family: var(--font-mono); font-weight:700; font-size:14px; transition: width .3s ease; }
+  .tally-a { background: var(--a-color); color: #06231f; }
+  .tally-b { background: var(--b-color); color: #2b0d13; }
+  table.plist { width:100%; border-collapse: collapse; font-size: 14px; }
+  table.plist th { text-align:left; color: var(--text-dim); font-weight:600; font-size:12px; padding: 6px 4px; font-family: var(--font-mono); text-transform: uppercase; }
+  table.plist td { padding: 10px 4px; border-top: 1px solid var(--bg-soft); }
+  .pill { display:inline-block; padding: 3px 10px; border-radius: 100px; font-size: 12px; font-weight:700; font-family: var(--font-mono); }
+  .pill-a { background: var(--a-dim); color: var(--a-color); }
+  .pill-b { background: var(--b-dim); color: var(--b-color); }
+  .pill-none { background: var(--bg-soft); color: var(--text-dim); }
+  .leaderboard-row { display:flex; align-items:center; gap: 12px; padding: 14px 6px; border-top: 1px solid var(--bg-soft); }
+  .leaderboard-row:first-child { border-top: none; }
+  .rank-num { font-family: var(--font-display); font-size: 20px; width: 34px; color: var(--text-dim); }
+  .leaderboard-row.top1 .rank-num { color: var(--gold); }
+  .lb-name { flex: 1; font-weight: 600; }
+  .lb-score { font-family: var(--font-mono); font-size: 20px; color: var(--gold); font-weight: 700; }
+  .mb-10 { margin-bottom: 10px; }
+  .center { text-align:center; }
+  .hint { font-size:12px; color: var(--text-dim); margin-top: 8px; text-align:center; }
+  .link-back { background:none; border:none; color: var(--text-dim); font-size: 13px; text-decoration: underline; cursor:pointer; padding: 0; margin-bottom: 16px; }
+  .conn-warning { background: var(--b-dim); color: var(--b-color); padding: 12px 16px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app"><div class="wrap"><div class="status-box"><p>불러오는 중...</p></div></div></div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+
+<script>
+/* ======================================================
+   1) 아래 firebaseConfig 값을 본인 Firebase 프로젝트 설정으로 교체하세요.
+      Firebase 콘솔 > 프로젝트 설정 > 일반 > 내 앱 > SDK 설정 및 구성 에서 복사
+   ====================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyBFtmCvEVZELHrjNatYK9C_pql5Yf1HTWE",
+  authDomain: "quiz-a91b5.firebaseapp.com",
+  databaseURL: "https://quiz-a91b5-default-rtdb.firebaseio.com",
+  projectId: "quiz-a91b5",
+  storageBucket: "quiz-a91b5.firebasestorage.app",
+  messagingSenderId: "430744360840",
+  appId: "1:430744360840:web:59853c263ca5c924754c3d"
+};
+
+let db = null;
+let firebaseReady = false;
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  firebaseReady = firebaseConfig.apiKey !== "YOUR_API_KEY";
+} catch (e) {
+  console.error("Firebase init failed", e);
+}
+
+const DEFAULT_META = { status: 'lobby', round: 0, locked: false, answer: null };
+const metaRef = () => db.ref('gameMeta');
+const participantsRef = () => db.ref('participants');
+const participantRef = (name) => db.ref('participants/' + encodeKey(name));
+
+function encodeKey(name) {
+  // Firebase keys can't contain . # $ [ ] /
+  return encodeURIComponent(name);
+}
+function decodeKey(key) {
+  return decodeURIComponent(key);
+}
+
+// ---------- app state ----------
+let ui = { role: null, view: 'roleSelect', name: '' };
+let lastMeta = DEFAULT_META;
+let lastParticipants = {};
+let metaListenerAttached = false;
+let participantsListenerAttached = false;
+
+function render() {
+  const app = document.getElementById('app');
+  app.innerHTML = renderView();
+  bindEvents();
+}
+
+function attachListeners() {
+  if (!firebaseReady) return;
+  if (!metaListenerAttached) {
+    metaListenerAttached = true;
+    metaRef().on('value', (snap) => {
+      lastMeta = snap.val() || DEFAULT_META;
+      if (ui.view === 'participant' || ui.view === 'host') render();
+    });
+  }
+  if (!participantsListenerAttached) {
+    participantsListenerAttached = true;
+    participantsRef().on('value', (snap) => {
+      const raw = snap.val() || {};
+      const out = {};
+      Object.keys(raw).forEach(k => { out[decodeKey(k)] = raw[k]; });
+      lastParticipants = out;
+      if (ui.view === 'participant' || ui.view === 'host') render();
+    });
+  }
+}
+
+// ---------- ROLE SELECT ----------
+function viewRoleSelect() {
+  const warning = !firebaseReady ? `<div class="conn-warning">⚠️ Firebase 설정이 비어있어요. index.html 안의 firebaseConfig 값을 채워주세요.</div>` : '';
+  return `
+  <div class="wrap">
+    ${warning}
+    <p class="eyebrow">모임 게임</p>
+    <h1 class="title">듀얼 퀴즈</h1>
+    <p class="sub">라운드마다 A 또는 B를 선택하고, 사회자가 정답을 공개하면 점수가 실시간으로 쌓여요.</p>
+    <div class="card">
+      <button class="btn btn-primary mb-10" data-act="go-host">🎙️ 사회자로 입장</button>
+      <button class="btn btn-outline" data-act="go-join">🙋 참가자로 입장</button>
+    </div>
+  </div>`;
+}
+
+// ---------- PARTICIPANT JOIN ----------
+function viewJoin() {
+  return `
+  <div class="wrap">
+    <button class="link-back" data-act="back-role">← 처음으로</button>
+    <p class="eyebrow">참가자 입장</p>
+    <h1 class="title">이름을 알려주세요</h1>
+    <p class="sub">사회자 화면에 이 이름으로 표시돼요.</p>
+    <div class="card">
+      <input class="text-input" id="nameInput" placeholder="예: 김민수" maxlength="12" autofocus />
+      <button class="btn btn-primary" data-act="do-join">게임 참여하기</button>
+    </div>
+  </div>`;
+}
+
+// ---------- PARTICIPANT GAME ----------
+function viewParticipant() {
+  const meta = lastMeta;
+  const me = lastParticipants[ui.name];
+  let body = '';
+
+  if (meta.status === 'ended') {
+    body = `
+      <div class="status-box">
+        <div class="big-emoji">🏁</div>
+        <h2>게임이 종료되었습니다</h2>
+        <p>수고하셨어요! 최종 결과는 사회자 화면에서 확인할 수 있어요.</p>
+        <div style="margin-top:20px;" class="score-line">내 최종 점수</div>
+        <div class="score-num">${me ? me.score : 0}</div>
+      </div>`;
+  } else if (meta.status === 'lobby') {
+    body = `
+      <div class="status-box">
+        <div class="big-emoji">⏳</div>
+        <h2>대기 중</h2>
+        <p>사회자가 게임을 시작하면 알려드릴게요.</p>
+      </div>`;
+  } else if (meta.status === 'playing') {
+    const myChoice = me ? me.choice : null;
+    if (meta.answer !== null && meta.answer !== undefined) {
+      const correct = myChoice === meta.answer;
+      body = `
+        <div class="round-badge">ROUND ${meta.round}</div>
+        <div class="result-flag ${correct ? 'correct' : 'wrong'}">${correct ? '정답! ✅' : (myChoice ? '오답 ❌' : '미선택 —')}</div>
+        <p class="sub center">정답은 <b>${meta.answer}</b> 였어요${myChoice ? ` · 내 선택: ${myChoice}` : ''}</p>
+        <div class="card center">
+          <div class="score-line">내 총점</div>
+          <div class="score-num">${me ? me.score : 0}</div>
+        </div>
+        <p class="hint">다음 라운드를 기다려주세요</p>
+      `;
+    } else if (meta.locked) {
+      body = `
+        <div class="round-badge">ROUND ${meta.round}</div>
+        <div class="status-box" style="padding:30px 20px;">
+          <div class="big-emoji">🔒</div>
+          <h2>마감되었습니다</h2>
+          <p>${myChoice ? `내 선택: <b>${myChoice}</b> · ` : ''}정답 발표를 기다려주세요</p>
+        </div>
+      `;
+    } else {
+      body = `
+        <div class="round-badge">ROUND ${meta.round}</div>
+        <div class="duel">
+          <div class="duel-side a ${myChoice === 'A' ? 'selected' : ''}" data-act="choose" data-val="A">
+            <div class="duel-letter">A</div>
+          </div>
+          <div class="vs-badge">VS</div>
+          <div class="duel-side b ${myChoice === 'B' ? 'selected' : ''}" data-act="choose" data-val="B">
+            <div class="duel-letter">B</div>
+          </div>
+        </div>
+        <p class="hint">${myChoice ? `선택 완료: ${myChoice} · 언제든 바꿀 수 있어요` : '탭해서 선택하세요'}</p>
+      `;
+    }
+  }
+
+  return `<div class="wrap" style="display:flex;flex-direction:column;">
+    <p class="eyebrow">참가자 · ${escapeHtml(ui.name)}</p>
+    ${body}
+  </div>`;
+}
+
+// ---------- HOST ----------
+function viewHost() {
+  const meta = lastMeta;
+  const participants = lastParticipants;
+  const names = Object.keys(participants).sort();
+
+  if (meta.status === 'ended') {
+    const ranked = names.map(n => ({ name: n, score: participants[n].score || 0 })).sort((a,b) => b.score - a.score);
+    const medals = ['🥇','🥈','🥉'];
+    return `<div class="wrap">
+      <p class="eyebrow">사회자 · 최종 결과</p>
+      <h1 class="title">🏆 최종 순위</h1>
+      <div class="card">
+        ${ranked.length === 0 ? '<p class="sub">참가자가 없었어요.</p>' : ranked.map((r,i) => `
+          <div class="leaderboard-row ${i===0 ? 'top1' : ''}">
+            <div class="rank-num">${medals[i] || (i+1)}</div>
+            <div class="lb-name">${escapeHtml(r.name)}</div>
+            <div class="lb-score">${r.score}</div>
+          </div>
+        `).join('')}
+      </div>
+      <button class="btn btn-ghost" data-act="reset-game">🔄 새 게임 시작</button>
+    </div>`;
+  }
+
+  if (meta.status === 'lobby') {
+    return `<div class="wrap">
+      <button class="link-back" data-act="back-role">← 처음으로</button>
+      <p class="eyebrow">사회자 · 대기실</p>
+      <h1 class="title">참가자를 기다리는 중</h1>
+      <p class="sub">참가자들은 이 페이지에 접속해 "참가자로 입장"을 눌러 이름을 등록해요.</p>
+      <div class="card">
+        <div class="round-badge">참가자 ${names.length}명</div>
+        ${names.length === 0 ? '<p class="sub">아직 참가자가 없어요.</p>' : names.map(n => `<div style="padding:6px 0;">🙋 ${escapeHtml(n)}</div>`).join('')}
+      </div>
+      <button class="btn btn-primary" data-act="start-game" ${names.length === 0 ? 'disabled' : ''}>게임 시작</button>
+      <p class="hint">${names.length === 0 ? '한 명 이상 참가해야 시작할 수 있어요' : ''}</p>
+    </div>`;
+  }
+
+  const countA = names.filter(n => participants[n].choice === 'A').length;
+  const countB = names.filter(n => participants[n].choice === 'B').length;
+  const total = countA + countB || 1;
+  const pctA = Math.round((countA/total)*100);
+  const pctB = 100 - pctA;
+  const revealed = meta.answer !== null && meta.answer !== undefined;
+
+  let actionArea = '';
+  if (revealed) {
+    actionArea = `
+      <div class="btn-row mb-10">
+        <button class="btn btn-primary" data-act="next-round">다음 라운드 →</button>
+        <button class="btn btn-danger" data-act="end-game">게임 종료</button>
+      </div>`;
+  } else if (meta.locked) {
+    actionArea = `
+      <p class="hint mb-10">정답을 선택하면 즉시 채점돼요</p>
+      <div class="btn-row mb-10">
+        <button class="btn" style="background:var(--a-color);color:#06231f;" data-act="reveal" data-val="A">정답: A</button>
+        <button class="btn" style="background:var(--b-color);color:#2b0d13;" data-act="reveal" data-val="B">정답: B</button>
+      </div>
+      <button class="btn btn-ghost" data-act="unlock">🔓 잠금 해제</button>
+    `;
+  } else {
+    actionArea = `<button class="btn btn-danger" data-act="lock">🔒 마감하기</button>`;
+  }
+
+  return `<div class="wrap">
+    <p class="eyebrow">사회자</p>
+    <div class="round-badge">ROUND ${meta.round}${revealed ? ` · 정답 ${meta.answer}` : (meta.locked ? ' · 마감됨' : ' · 진행중')}</div>
+    <div class="tally">
+      <div class="tally-a" style="width:${pctA}%">A ${countA}</div>
+      <div class="tally-b" style="width:${pctB}%">B ${countB}</div>
+    </div>
+    <div class="card" style="max-height:280px; overflow-y:auto;">
+      <table class="plist">
+        <tr><th>참가자</th><th>선택</th><th>점수</th></tr>
+        ${names.length === 0 ? '<tr><td colspan="3" class="sub">참가자 없음</td></tr>' : names.map(n => {
+          const c = participants[n].choice;
+          const pillClass = c === 'A' ? 'pill-a' : c === 'B' ? 'pill-b' : 'pill-none';
+          return `<tr>
+            <td>${escapeHtml(n)}</td>
+            <td><span class="pill ${pillClass}">${c || '미선택'}</span></td>
+            <td>${participants[n].score || 0}</td>
+          </tr>`;
+        }).join('')}
+      </table>
+    </div>
+    ${actionArea}
+  </div>`;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderView() {
+  switch (ui.view) {
+    case 'roleSelect': return viewRoleSelect();
+    case 'joinForm': return viewJoin();
+    case 'participant': return viewParticipant();
+    case 'host': return viewHost();
+    default: return viewRoleSelect();
+  }
+}
+
+function bindEvents() {
+  document.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', onAction));
+  const nameInput = document.getElementById('nameInput');
+  if (nameInput) nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(); });
+}
+
+let busy = false;
+async function onAction(e) {
+  const act = e.currentTarget.dataset.act;
+  const val = e.currentTarget.dataset.val;
+
+  if (act === 'go-host') { ui.view = 'host'; attachListeners(); render(); return; }
+  if (act === 'go-join') { ui.view = 'joinForm'; render(); return; }
+  if (act === 'back-role') { ui.view = 'roleSelect'; render(); return; }
+  if (act === 'do-join') { await doJoin(); return; }
+  if (act === 'choose') { await doChoose(val); return; }
+
+  if (busy) return;
+  busy = true;
+  try {
+    if (act === 'start-game') await hostStartGame();
+    else if (act === 'lock') await hostLock();
+    else if (act === 'unlock') await hostUnlock();
+    else if (act === 'reveal') await hostReveal(val);
+    else if (act === 'next-round') await hostNextRound();
+    else if (act === 'end-game') await hostEndGame();
+    else if (act === 'reset-game') await hostReset();
+  } finally {
+    busy = false;
+  }
+}
+
+async function doJoin() {
+  const input = document.getElementById('nameInput');
+  const name = (input.value || '').trim();
+  if (!name) { input.focus(); return; }
+  ui.name = name;
+  const snap = await participantRef(name).once('value');
+  if (!snap.exists()) {
+    await participantRef(name).set({ score: 0, choice: null, history: [] });
+  }
+  ui.view = 'participant';
+  attachListeners();
+  render();
+}
+
+async function doChoose(val) {
+  const meta = lastMeta;
+  if (meta.status !== 'playing' || meta.locked) return;
+  await participantRef(ui.name).update({ choice: val });
+}
+
+// ---------- host actions ----------
+async function hostStartGame() {
+  const snap = await participantsRef().once('value');
+  const raw = snap.val() || {};
+  const updates = {};
+  Object.keys(raw).forEach(k => {
+    updates['participants/' + k] = { score: 0, choice: null, history: [] };
+  });
+  updates['gameMeta'] = { status: 'playing', round: 1, locked: false, answer: null };
+  await db.ref().update(updates);
+}
+
+async function hostLock() { await metaRef().update({ locked: true }); }
+async function hostUnlock() { await metaRef().update({ locked: false }); }
+
+async function hostReveal(ans) {
+  const meta = lastMeta;
+  const snap = await participantsRef().once('value');
+  const raw = snap.val() || {};
+  const updates = {};
+  Object.keys(raw).forEach(k => {
+    const p = raw[k];
+    const correct = p.choice === ans;
+    const newScore = (p.score || 0) + (correct ? 1 : 0);
+    const history = p.history || [];
+    history.push({ round: meta.round, choice: p.choice || null, correct });
+    updates['participants/' + k + '/score'] = newScore;
+    updates['participants/' + k + '/history'] = history;
+  });
+  updates['gameMeta/answer'] = ans;
+  updates['gameMeta/locked'] = true;
+  await db.ref().update(updates);
+}
+
+async function hostNextRound() {
+  const meta = lastMeta;
+  const snap = await participantsRef().once('value');
+  const raw = snap.val() || {};
+  const updates = {};
+  Object.keys(raw).forEach(k => { updates['participants/' + k + '/choice'] = null; });
+  updates['gameMeta/round'] = (meta.round || 0) + 1;
+  updates['gameMeta/locked'] = false;
+  updates['gameMeta/answer'] = null;
+  await db.ref().update(updates);
+}
+
+async function hostEndGame() { await metaRef().update({ status: 'ended' }); }
+
+async function hostReset() {
+  await participantsRef().set(null);
+  await metaRef().set(DEFAULT_META);
+}
+
+// ---------- init ----------
+render();
+</script>
+</body>
+</html>
