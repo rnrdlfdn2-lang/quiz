@@ -70,6 +70,8 @@
   .pill-b { background: var(--b-dim); color: var(--b-color); }
   .pill-none { background: var(--bg-soft); color: var(--text-dim); }
   .leaderboard-row { display:flex; align-items:center; gap: 12px; padding: 14px 6px; border-top: 1px solid var(--bg-soft); }
+  .leaderboard-row.lb-hidden { cursor: pointer; border-radius: 10px; transition: background .15s ease; }
+  .leaderboard-row.lb-hidden:active { background: var(--bg-soft); }
   .leaderboard-row:first-child { border-top: none; }
   .rank-num { font-family: var(--font-display); font-size: 20px; width: 34px; color: var(--text-dim); }
   .leaderboard-row.top1 .rank-num { color: var(--gold); }
@@ -80,6 +82,10 @@
   .hint { font-size:12px; color: var(--text-dim); margin-top: 8px; text-align:center; }
   .link-back { background:none; border:none; color: var(--text-dim); font-size: 13px; text-decoration: underline; cursor:pointer; padding: 0; margin-bottom: 16px; }
   .conn-warning { background: var(--b-dim); color: var(--b-color); padding: 12px 16px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; text-align: center; }
+  .confetti-piece { position: fixed; top: -20px; width: 9px; height: 14px; opacity: 0.95; pointer-events: none; animation: confetti-fall linear forwards; }
+  @keyframes confetti-fall {
+    to { transform: translateY(110vh) rotate(720deg); opacity: 0.2; }
+  }
 </style>
 </head>
 <body>
@@ -116,6 +122,8 @@ try {
 
 const DEFAULT_META = { status: 'lobby', round: 0, locked: false, answer: null, points: 1 };
 const LAST_NAME_KEY = 'quiz_last_name';
+const HOST_CODE = '393';
+let hostCodeError = false;
 const metaRef = () => db.ref('gameMeta');
 const participantsRef = () => db.ref('participants');
 const participantRef = (name) => db.ref('participants/' + encodeKey(name));
@@ -132,6 +140,8 @@ function decodeKey(key) {
 let ui = { role: null, view: 'roleSelect', name: '' };
 let lastMeta = DEFAULT_META;
 let lastParticipants = {};
+let revealedRanks = {};
+let lastConfettiKey = null;
 let metaListenerAttached = false;
 let participantsListenerAttached = false;
 
@@ -139,6 +149,42 @@ function render() {
   const app = document.getElementById('app');
   app.innerHTML = renderView();
   bindEvents();
+  checkConfetti();
+}
+
+function checkConfetti() {
+  if (ui.view !== 'participant') return;
+  const meta = lastMeta;
+  const me = lastParticipants[ui.name];
+  if (!me) return;
+  if (meta.status === 'playing' && meta.answer !== null && meta.answer !== undefined && me.choice === meta.answer) {
+    const key = meta.round + ':' + ui.name;
+    if (lastConfettiKey !== key) {
+      lastConfettiKey = key;
+      fireConfetti();
+    }
+  }
+}
+
+function fireConfetti() {
+  const colors = ['#ffd166', '#26e0c4', '#ff5d72', '#ffffff'];
+  const container = document.createElement('div');
+  container.style.position = 'fixed';
+  container.style.inset = '0';
+  container.style.pointerEvents = 'none';
+  container.style.zIndex = '999';
+  document.body.appendChild(container);
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.style.left = (Math.random() * 100) + 'vw';
+    el.style.background = colors[Math.floor(Math.random() * colors.length)];
+    el.style.animationDuration = (2 + Math.random() * 1.5) + 's';
+    el.style.animationDelay = (Math.random() * 0.35) + 's';
+    el.style.transform = `rotate(${Math.floor(Math.random() * 360)}deg)`;
+    container.appendChild(el);
+  }
+  setTimeout(() => container.remove(), 3800);
 }
 
 function attachListeners() {
@@ -172,8 +218,24 @@ function viewRoleSelect() {
     <h1 class="title">듀얼 퀴즈</h1>
     <p class="sub">라운드마다 A 또는 B를 선택하고, 사회자가 정답을 공개하면 점수가 실시간으로 쌓여요.</p>
     <div class="card">
-      <button class="btn btn-primary mb-10" data-act="go-host">🎙️ 사회자로 입장</button>
+      <button class="btn btn-primary mb-10" data-act="go-host-code">🎙️ 사회자로 입장</button>
       <button class="btn btn-outline" data-act="go-join">🙋 참가자로 입장</button>
+    </div>
+  </div>`;
+}
+
+// ---------- HOST CODE GATE ----------
+function viewHostCode() {
+  return `
+  <div class="wrap">
+    <button class="link-back" data-act="back-role">← 처음으로</button>
+    <p class="eyebrow">사회자 입장</p>
+    <h1 class="title">진행자 코드를 입력하세요</h1>
+    <p class="sub">참가자와 헷갈리지 않도록 확인하는 코드예요.</p>
+    <div class="card">
+      <input class="text-input" id="hostCodeInput" placeholder="코드 입력" inputmode="numeric" pattern="[0-9]*" maxlength="10" autofocus />
+      ${hostCodeError ? `<p class="hint" style="color:var(--b-color); margin-bottom:12px;">코드가 올바르지 않아요. 다시 입력해주세요.</p>` : ''}
+      <button class="btn btn-primary" data-act="do-host-login">입장</button>
     </div>
   </div>`;
 }
@@ -275,15 +337,28 @@ function viewHost() {
     return `<div class="wrap">
       <p class="eyebrow">사회자 · 최종 결과</p>
       <h1 class="title">🏆 최종 순위</h1>
+      <p class="sub">순위를 탭하면 이름과 점수가 공개돼요</p>
       <div class="card">
-        ${ranked.length === 0 ? '<p class="sub">참가자가 없었어요.</p>' : ranked.map((r,i) => `
-          <div class="leaderboard-row ${i===0 ? 'top1' : ''}">
-            <div class="rank-num">${medals[i] || (i+1)}</div>
-            <div class="lb-name">${escapeHtml(r.name)}</div>
-            <div class="lb-score">${r.score}</div>
-          </div>
-        `).join('')}
+        ${ranked.length === 0 ? '<p class="sub">참가자가 없었어요.</p>' : ranked.map((r,i) => {
+          const isRevealed = !!revealedRanks[i];
+          if (isRevealed) {
+            return `
+              <div class="leaderboard-row ${i===0 ? 'top1' : ''}">
+                <div class="rank-num">${medals[i] || (i+1)}</div>
+                <div class="lb-name">${escapeHtml(r.name)}</div>
+                <div class="lb-score">${r.score}</div>
+              </div>
+            `;
+          }
+          return `
+            <div class="leaderboard-row lb-hidden" data-act="reveal-rank" data-val="${i}">
+              <div class="rank-num">${medals[i] || (i+1)}</div>
+              <div class="lb-name" style="color:var(--text-dim);">탭해서 공개 👆</div>
+            </div>
+          `;
+        }).join('')}
       </div>
+      ${ranked.length > 0 ? `<button class="btn btn-ghost mb-10" data-act="reveal-all">👀 전체 공개</button>` : ''}
       <button class="btn btn-ghost" data-act="reset-game">🔄 새 게임 시작</button>
     </div>`;
   }
@@ -333,7 +408,8 @@ function viewHost() {
         <span class="sub" style="margin:0;">이번 라운드 배점</span>
         <div style="display:flex; align-items:center; gap:14px;">
           <button class="btn btn-ghost" style="width:40px; padding:8px 0;" data-act="points-down">－</button>
-          <span style="font-family:var(--font-mono); font-size:20px; color:var(--gold); min-width:24px; text-align:center;">${pts}</span>
+          <input type="number" id="pointsInput" inputmode="numeric" pattern="[0-9]*" min="1" max="99" value="${pts}"
+            style="width:56px; text-align:center; font-family:var(--font-mono); font-size:20px; color:var(--gold); background:var(--bg-soft); border:2px solid var(--bg-soft); border-radius:8px; padding:6px 0;" />
           <button class="btn btn-ghost" style="width:40px; padding:8px 0;" data-act="points-up">＋</button>
         </div>
       </div>
@@ -373,6 +449,7 @@ function renderView() {
   switch (ui.view) {
     case 'roleSelect': return viewRoleSelect();
     case 'joinForm': return viewJoin();
+    case 'hostCode': return viewHostCode();
     case 'participant': return viewParticipant();
     case 'host': return viewHost();
     default: return viewRoleSelect();
@@ -383,6 +460,13 @@ function bindEvents() {
   document.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', onAction));
   const nameInput = document.getElementById('nameInput');
   if (nameInput) nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(); });
+  const hostCodeInput = document.getElementById('hostCodeInput');
+  if (hostCodeInput) hostCodeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doHostLogin(); });
+  const pointsInput = document.getElementById('pointsInput');
+  if (pointsInput) {
+    pointsInput.addEventListener('change', (e) => hostSetPoints(e.target.value));
+    pointsInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+  }
 }
 
 let busy = false;
@@ -390,11 +474,19 @@ async function onAction(e) {
   const act = e.currentTarget.dataset.act;
   const val = e.currentTarget.dataset.val;
 
-  if (act === 'go-host') { ui.view = 'host'; attachListeners(); render(); return; }
+  if (act === 'go-host-code') { hostCodeError = false; ui.view = 'hostCode'; render(); return; }
+  if (act === 'do-host-login') { doHostLogin(); return; }
   if (act === 'go-join') { ui.view = 'joinForm'; render(); return; }
   if (act === 'back-role') { ui.view = 'roleSelect'; render(); return; }
   if (act === 'do-join') { await doJoin(); return; }
   if (act === 'choose') { await doChoose(val); return; }
+  if (act === 'reveal-rank') { revealedRanks[val] = true; render(); return; }
+  if (act === 'reveal-all') {
+    const names = Object.keys(lastParticipants);
+    names.forEach((_, i) => { revealedRanks[i] = true; });
+    render();
+    return;
+  }
 
   if (busy) return;
   busy = true;
@@ -410,6 +502,20 @@ async function onAction(e) {
     else if (act === 'reset-game') await hostReset();
   } finally {
     busy = false;
+  }
+}
+
+function doHostLogin() {
+  const input = document.getElementById('hostCodeInput');
+  const code = (input.value || '').trim();
+  if (code === HOST_CODE) {
+    hostCodeError = false;
+    ui.view = 'host';
+    attachListeners();
+    render();
+  } else {
+    hostCodeError = true;
+    render();
   }
 }
 
@@ -436,6 +542,7 @@ async function doChoose(val) {
 
 // ---------- host actions ----------
 async function hostStartGame() {
+  revealedRanks = {};
   const snap = await participantsRef().once('value');
   const raw = snap.val() || {};
   const updates = {};
@@ -454,6 +561,13 @@ async function hostAdjustPoints(delta) {
   const current = meta.points || 1;
   const next = Math.max(1, Math.min(99, current + delta));
   await metaRef().update({ points: next });
+}
+
+async function hostSetPoints(rawValue) {
+  let n = parseInt(rawValue, 10);
+  if (isNaN(n)) n = 1;
+  n = Math.max(1, Math.min(99, n));
+  await metaRef().update({ points: n });
 }
 
 async function hostReveal(ans) {
@@ -492,6 +606,7 @@ async function hostNextRound() {
 async function hostEndGame() { await metaRef().update({ status: 'ended' }); }
 
 async function hostReset() {
+  revealedRanks = {};
   await participantsRef().set(null);
   await metaRef().set(DEFAULT_META);
 }
